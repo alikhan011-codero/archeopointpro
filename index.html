@@ -1,0 +1,358 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ArcheoPointor Pro</title>
+  
+  <!-- SEO & PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#050608">
+  <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/2092/2092208.png">
+
+  <!-- Стили и Шрифты -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #ffb100;
+      --accent-soft: rgba(255, 177, 0, 0.1);
+      --bg: #050608;
+      --border: rgba(255, 255, 255, 0.08);
+      --sand: #d4bc8d;
+    }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(circle at 0% 0%, rgba(255, 177, 0, 0.03) 0%, transparent 40%),
+        radial-gradient(circle at 100% 100%, rgba(212, 188, 141, 0.03) 0%, transparent 40%);
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar { width: 3px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+    
+    .glass-card {
+      background: rgba(15, 17, 21, 0.6);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+    }
+
+    .text-gradient {
+      background: linear-gradient(135deg, #fff 0%, var(--sand) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    @keyframes scan-amber {
+      0% { top: 0; opacity: 0; }
+      50% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+    .animate-scan-amber {
+      animation: scan-amber 2.5s ease-in-out infinite;
+      background: linear-gradient(to bottom, transparent, var(--accent), transparent);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #000;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      transition: all 0.2s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  </style>
+
+  <!-- Зависимости -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@19.0.0",
+    "react-dom": "https://esm.sh/react-dom@19.0.0",
+    "react-dom/client": "https://esm.sh/react-dom@19.0.0/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.463.0?external=react",
+    "@google/genai": "https://esm.sh/@google/genai@1.40.0",
+    "react/": "https://esm.sh/react@^19.2.4/",
+    "vite": "https://esm.sh/vite@^7.3.1",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.3"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="root">
+    <div id="initial-loading" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#050608;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
+      <div style="width:40px;height:40px;border:3px solid rgba(255,177,0,0.1);border-top-color:#ffb100;border-radius:50%;animation:spin 1s linear infinite;"></div>
+      <p style="color:#ffb100;font-size:10px;font-weight:bold;margin-top:20px;letter-spacing:4px;text-transform:uppercase;">Initializing ArcheoPro...</p>
+    </div>
+    <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+  </div>
+
+  <!-- Основной код приложения -->
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+    import ReactDOM from 'react-dom/client';
+    import { 
+      LayoutDashboard, PlusCircle, PenTool, Database, Search, Landmark, User, Menu, Settings, 
+      BookOpen, Map as MapIcon, MessageSquareQuote, Zap, BarChart3, TrendingUp, ShieldCheck, 
+      Box, Layers, Target, Camera, Mic, MapPin, Cpu, Save, Calendar, Loader2, Sparkles,
+      Eraser, Compass, CheckCircle, Trash2, FileDown, Filter, FileText, Scan, Globe, WifiOff,
+      BrainCircuit, Ruler, Share2, AlertTriangle, Globe2, Network, Send
+    } from 'lucide-react';
+    import { GoogleGenAI } from "@google/genai";
+
+    // --- ПЕРЕМЕННЫЕ ОКРУЖЕНИЯ ---
+    window.process = { env: { API_KEY: "" } };
+
+    // --- ТИПЫ И КОНСТАНТЫ ---
+    const View = {
+      DASHBOARD: 'DASHBOARD',
+      FIXATION: 'FIXATION',
+      SKETCH: 'SKETCH',
+      DATABASE: 'DATABASE',
+      LENS: 'LENS',
+      JOURNAL: 'JOURNAL',
+      MAP: 'MAP',
+      AI_CHAT: 'AI_CHAT',
+      SYSTEM: 'SYSTEM'
+    };
+
+    const FULL_AKBAUYR_DATA = [
+      {"id":"AKB-2-23/1","name":"Мотыга","square":"25","material":"сланец","description":"15.1*7.5*2.3. Мотыга из сланца. Одна боковая выемка ярко выражена. Лезвие немного сколото.","preservation":"удовлетворительно","type":"artifact","date":"17.06.2023"},
+      {"id":"AKB-2-23/16","name":"Диск каменный","square":"30","material":"сланец","description":"12.9*11.9*0.7. Диск каменный из сланца. Имеет почти круглую форму.","preservation":"хорошо","type":"artifact","date":"20.06.2023"},
+      {"id":"AKB-2-23/37","name":"Отбойник","square":"21","material":"галька","description":"8.2*5.4*4.1. Галечный отбойник со следами забитости на торцах.","preservation":"хорошо","type":"artifact","date":"21.06.2023"},
+      {"id":"AKB-2-23/46","name":"Зернотерка","square":"30","material":"песчаник","description":"22.4*15.1*8.2. Целая зернотерка корытообразной формы.","preservation":"хорошо","type":"artifact","date":"26.06.2023"}
+    ];
+
+    // --- ПРЕДСТАВЛЕНИЯ (КОМПОНЕНТЫ) ---
+
+    const Dashboard = ({ data }) => {
+      const artifacts = data.filter(i => i.type === 'artifact');
+      const stats = useMemo(() => {
+        const cats = {};
+        artifacts.forEach(a => {
+          const name = a.name.toLowerCase();
+          let cat = name.includes('мотыга') ? 'Мотыги' : name.includes('зернотерка') ? 'Зернотерки' : 'Прочее';
+          cats[cat] = (cats[cat] || 0) + 1;
+        });
+        return Object.entries(cats).sort((a,b) => b[1]-a[1]);
+      }, [artifacts]);
+
+      return (
+        <div className="space-y-8 pb-20">
+          <div className="flex justify-between items-end">
+            <div>
+              <div className="flex items-center gap-2 text-[#ffb100] mb-1">
+                <Zap size={14} className="fill-[#ffb100]" />
+                <span className="text-[10px] font-black uppercase tracking-[0.3em]">Science Intelligence Active</span>
+              </div>
+              <h2 className="text-4xl font-black text-white uppercase italic text-gradient">Archeo<span className="text-[#ffb100]">Pro</span></h2>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[{label:'Артефакты', v:artifacts.length, i:Database}, {label:'Сектора', v:'12', i:Layers}, {label:'Точность', v:'0.2m', i:Target}, {label:'Сохранность', v:'84%', i:ShieldCheck}].map((s, idx) => (
+              <div key={idx} className="p-6 rounded-3xl glass-card border-white/5 group hover:border-[#ffb100]/30 transition-all">
+                <p className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1">{s.label}</p>
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-black text-white">{s.v}</span>
+                  <s.i size={20} className="text-[#ffb100]/40 group-hover:text-[#ffb100] transition-colors" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="glass-card p-8 rounded-3xl">
+            <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-6 flex items-center gap-2"><BarChart3 size={16} /> Морфологический анализ</h3>
+            <div className="space-y-6">
+              {stats.map(([name, count]) => (
+                <div key={name}>
+                  <div className="flex justify-between text-[10px] uppercase font-bold mb-2"><span>{name}</span><span>{count} ед.</span></div>
+                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#ffb100] shadow-[0_0_10px_rgba(255,177,0,0.5)]" style={{width: `${(count/artifacts.length)*100}%`}} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const Fixation = ({ onSave, prefill }) => {
+      const [formData, setFormData] = useState({ name: '', square: '', depth: 0, material: '', description: '', photo: '' });
+      const [isAi, setIsAi] = useState(false);
+
+      useEffect(() => { if(prefill) setFormData(p => ({...p, ...prefill})); }, [prefill]);
+
+      const handlePhoto = (e) => {
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          setFormData(p => ({...p, photo: reader.result}));
+          analyzeAI(reader.result);
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const analyzeAI = async (img) => {
+        setIsAi(true);
+        try {
+          const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+          const res = await ai.models.generateContent({
+            model: 'gemini-3-flash-preview',
+            contents: [{ parts: [{inlineData:{mimeType:"image/jpeg", data:img.split(',')[1]}}, {text:"Археологический анализ. Верни строго JSON: {name, material, description}"}]}],
+            config: { responseMimeType: "application/json" }
+          });
+          const data = JSON.parse(res.text);
+          setFormData(p => ({...p, ...data}));
+        } catch(e) { console.error(e); } finally { setIsAi(false); }
+      };
+
+      return (
+        <div className="space-y-6 pb-20">
+          <h2 className="text-2xl font-black uppercase italic flex items-center gap-3">Фиксация {isAi && <Loader2 className="animate-spin text-[#ffb100]" size={20}/>}</h2>
+          <div className="glass-card p-8 rounded-3xl space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <input value={formData.name} onChange={e=>setFormData({...formData, name:e.target.value})} placeholder="Название" className="bg-black/40 border border-white/10 p-4 rounded-xl text-sm focus:border-[#ffb100] outline-none" />
+              <input value={formData.square} onChange={e=>setFormData({...formData, square:e.target.value})} placeholder="Квадрат" className="bg-black/40 border border-white/10 p-4 rounded-xl text-sm focus:border-[#ffb100] outline-none" />
+            </div>
+            <textarea value={formData.description} onChange={e=>setFormData({...formData, description:e.target.value})} placeholder="Описание..." className="w-full bg-black/40 border border-white/10 p-4 rounded-xl text-sm h-32 focus:border-[#ffb100] outline-none" />
+            <div className="flex items-center gap-4">
+              <input type="file" id="f-cam" className="hidden" onChange={handlePhoto} />
+              <label htmlFor="f-cam" className="flex-1 py-4 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black uppercase text-center cursor-pointer hover:bg-white/10 transition-all flex items-center justify-center gap-2">
+                <Camera size={16}/> {formData.photo ? 'Сменить фото' : 'Загрузить находку'}
+              </label>
+              <button onClick={() => onSave({...formData, id: Date.now(), type:'artifact'})} className="flex-1 py-4 btn-primary rounded-xl text-[10px]">Сохранить в базу</button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // --- ГЛАВНЫЙ КОМПОНЕНТ APP ---
+
+    const App = () => {
+      const [view, setView] = useState(View.DASHBOARD);
+      const [data, setData] = useState(FULL_AKBAUYR_DATA);
+      const [sidebar, setSidebar] = useState(false);
+      const [prefill, setPrefill] = useState(null);
+
+      useEffect(() => {
+        const saved = localStorage.getItem('ARCHEO_PRO_DB');
+        if(saved) setData(JSON.parse(saved));
+        document.getElementById('initial-loading').remove();
+      }, []);
+
+      useEffect(() => { localStorage.setItem('ARCHEO_PRO_DB', JSON.stringify(data)); }, [data]);
+
+      const nav = [
+        {id:View.DASHBOARD, l:'Инсайт', i:LayoutDashboard},
+        {id:View.FIXATION, l:'Фиксация', i:PlusCircle},
+        {id:View.DATABASE, l:'Реестр', i:Database},
+        {id:View.AI_CHAT, l:'ИИ Консультант', i:MessageSquareQuote},
+        {id:View.SYSTEM, l:'Система', i:Landmark}
+      ];
+
+      return (
+        <div className="flex h-screen bg-[#050608] text-slate-100 overflow-hidden">
+          {sidebar && <div onClick={()=>setSidebar(false)} className="fixed inset-0 bg-black/80 backdrop-blur-sm z-40 lg:hidden" />}
+          
+          <aside className={`fixed lg:relative inset-y-0 left-0 w-72 bg-[#0a0c10] border-r border-white/5 z-50 transition-transform ${sidebar ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+            <div className="p-8 h-full flex flex-col">
+              <div className="flex items-center gap-3 mb-12">
+                <div className="w-10 h-10 bg-[#ffb100] rounded-xl flex items-center justify-center shadow-lg shadow-[#ffb100]/20"><Landmark className="text-black" size={20}/></div>
+                <h1 className="text-xl font-black uppercase italic tracking-tighter">Archeo<span className="text-[#ffb100]">Pro</span></h1>
+              </div>
+              <nav className="flex-1 space-y-1">
+                {nav.map(n => (
+                  <button key={n.id} onClick={()=>{setView(n.id);setSidebar(false);}} className={`w-full flex items-center gap-4 px-5 py-4 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all ${view===n.id ? 'bg-[#ffb100] text-black shadow-xl' : 'text-slate-500 hover:text-white hover:bg-white/5'}`}>
+                    <n.i size={16}/> {n.l}
+                  </button>
+                ))}
+              </nav>
+              <div className="mt-8 pt-8 border-t border-white/5 flex items-center justify-between">
+                <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" /><span className="text-[9px] uppercase font-bold text-slate-500">Node Active</span></div>
+                <Settings className="text-slate-700 cursor-pointer" size={16} />
+              </div>
+            </div>
+          </aside>
+
+          <main className="flex-1 flex flex-col overflow-hidden">
+            <header className="h-20 border-b border-white/5 flex items-center justify-between px-8 backdrop-blur-md bg-[#050608]/80 z-30">
+              <button onClick={()=>setSidebar(true)} className="lg:hidden p-2 bg-white/5 rounded-lg text-slate-400"><Menu size={20}/></button>
+              <div className="hidden lg:block"><p className="text-[9px] text-slate-500 font-black uppercase tracking-widest">Active Site: <span className="text-white italic">V-01 Akbauyr-II</span></p></div>
+              <div className="w-10 h-10 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-center"><User size={18} className="text-[#ffb100]"/></div>
+            </header>
+            <div className="flex-1 overflow-y-auto p-8 lg:p-12 custom-scrollbar">
+              {view === View.DASHBOARD && <Dashboard data={data} />}
+              {view === View.FIXATION && <Fixation onSave={a=>setData([a,...data])} prefill={prefill} />}
+              {view === View.DATABASE && (
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-black uppercase italic">Реестр находок</h2>
+                  <div className="glass-card rounded-3xl overflow-hidden">
+                    <table className="w-full text-left">
+                      <thead className="bg-white/5 border-b border-white/10 text-[9px] font-black uppercase text-slate-500">
+                        <tr><th className="p-6">Название</th><th className="p-6">Квадрат</th><th className="p-6">Материал</th><th className="p-6 text-right">Действие</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5 text-xs">
+                        {data.map(item => (
+                          <tr key={item.id} className="hover:bg-white/5 transition-colors">
+                            <td className="p-6 font-bold">{item.name}</td>
+                            <td className="p-6">{item.square}</td>
+                            <td className="p-6 text-slate-500">{item.material}</td>
+                            <td className="p-6 text-right"><button onClick={()=>setData(data.filter(i=>i.id!==item.id))} className="text-red-500/40 hover:text-red-500 transition-colors"><Trash2 size={14}/></button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              {view === View.AI_CHAT && (
+                <div className="h-full flex flex-col space-y-4">
+                  <h2 className="text-2xl font-black uppercase italic">AI Эксперт</h2>
+                  <div className="flex-1 glass-card rounded-3xl p-8 flex flex-col justify-center items-center text-center space-y-4 opacity-50">
+                    <Sparkles className="text-[#ffb100]" size={48} />
+                    <p className="text-sm uppercase font-black tracking-widest">Интеллектуальный поиск аналогий активен</p>
+                    <input className="w-full max-w-lg bg-white/5 border border-white/10 p-5 rounded-2xl outline-none focus:border-[#ffb100]" placeholder="Запросите сравнительный анализ..." />
+                  </div>
+                </div>
+              )}
+              {view === View.SYSTEM && (
+                <div className="space-y-8">
+                  <h2 className="text-2xl font-black uppercase italic">Системный узел</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="glass-card p-8 rounded-3xl space-y-4">
+                      <h3 className="text-[10px] font-black uppercase text-[#ffb100] tracking-widest">Статус ядра</h3>
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-[10px] uppercase font-bold"><span>Версия ПО</span><span>2.5.1-Standalone</span></div>
+                        <div className="flex justify-between text-[10px] uppercase font-bold"><span>База данных</span><span>Local JSON</span></div>
+                      </div>
+                    </div>
+                    <button onClick={()=>{setData(FULL_AKBAUYR_DATA); alert('База сброшена');}} className="p-8 border border-red-500/20 bg-red-500/5 rounded-3xl text-red-500 text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all">Сбросить до демо-данных</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </main>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
